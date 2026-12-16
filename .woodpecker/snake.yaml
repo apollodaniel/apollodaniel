@@ -1,0 +1,38 @@
+# Equivalente a .github/workflows/snake.yaml
+# Cadastre um cron chamado "snake" na UI do Woodpecker (Settings > Crons), a cada 12h.
+# O cron original "* */12 * * *" rodava a cada minuto das horas 0 e 12; o desejado e 1x a cada 12h.
+# Secret necessario: github_token (PAT: leitura do grafico de contribuicoes + push na branch output).
+when:
+  - event: cron
+    cron: snake
+  - event: manual
+
+steps:
+  # Mesma imagem (por digest) que a action Platane/snk@v3 usa; ela le os inputs de INPUT_*.
+  - name: generate
+    image: platane/snk@sha256:3a66a51ca8eaecc1e841bc8baae39bd88079e57419850d1ed005eee2bbfce940
+    environment:
+      INPUT_GITHUB_USER_NAME: ${CI_REPO_OWNER}
+      INPUT_GITHUB_TOKEN:
+        from_secret: github_token
+      INPUT_OUTPUTS: |
+        dist/github-snake.svg
+        dist/github-snake-dark.svg?palette=github-dark
+        dist/ocean.gif?color_snake=orange&color_dots=#bfd6f6,#8dbdff,#64a1f4,#4b91f1,#3c7dd9
+    commands:
+      - bun /action-release/index.js
+      - ls -la dist
+
+  # Substitui crazy-max/ghaction-github-pages: publica dist/ na branch output (historico descartado, como o padrao da action).
+  - name: push-output
+    image: alpine:3
+    environment:
+      GITHUB_TOKEN:
+        from_secret: github_token
+    commands:
+      - apk add --no-cache git >/dev/null
+      - cd dist
+      - git init -q -b output
+      - git add -A
+      - git -c user.name=GitHub -c user.email=noreply@github.com commit -q -m "Deploy to GitHub pages"
+      - git push -f "https://x-access-token:$GITHUB_TOKEN@github.com/$CI_REPO.git" output
